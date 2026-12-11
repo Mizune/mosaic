@@ -33,8 +33,11 @@ func newHookCmd() *cobra.Command {
 			return settingsPath
 		}
 		home, _ := os.UserHomeDir()
-		if toolName == "codex" {
+		switch toolName {
+		case "codex":
 			return filepath.Join(home, ".codex", "hooks.json")
+		case "agy":
+			return filepath.Join(home, ".gemini", "config", "hooks.json")
 		}
 		return filepath.Join(home, ".claude", "settings.json")
 	}
@@ -47,12 +50,21 @@ func newHookCmd() *cobra.Command {
 	}
 
 	root.PersistentFlags().StringVar(&settingsPath, "settings", "", "Override the hook settings path (testing)")
-	root.PersistentFlags().StringVar(&toolName, "tool", "claude", "Agent tool to manage hooks for (claude or codex)")
+	root.PersistentFlags().StringVar(&toolName, "tool", "claude", "Agent tool to manage hooks for (claude, codex or agy)")
 
 	root.AddCommand(&cobra.Command{
 		Use:   "install",
 		Short: "Install mosaic hooks into Claude Code's settings.json",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if toolName == "agy" {
+				inst := hook.NewAgyInstaller(resolvePath())
+				if err := inst.Install(); err != nil {
+					return err
+				}
+				fmt.Fprintf(cmd.OutOrStdout(), "installed %d mosaic hook commands into %s\n",
+					len(hook.AgyHookSet()), inst.Path)
+				return nil
+			}
 			inst := hook.NewInstaller(resolvePath())
 			set := hookSet()
 			var err error
@@ -74,11 +86,11 @@ func newHookCmd() *cobra.Command {
 		Use:   "uninstall",
 		Short: "Remove mosaic hooks from Claude Code's settings.json",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			inst := hook.NewInstaller(resolvePath())
-			if err := inst.Uninstall(); err != nil {
+			path := resolvePath()
+			if err := newHookStatusInstaller(toolName, path).Uninstall(); err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "removed mosaic hooks from %s\n", inst.Path)
+			fmt.Fprintf(cmd.OutOrStdout(), "removed mosaic hooks from %s\n", path)
 			return nil
 		},
 	})
@@ -87,19 +99,33 @@ func newHookCmd() *cobra.Command {
 		Use:   "status",
 		Short: "Report whether mosaic hooks are installed",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			inst := hook.NewInstaller(resolvePath())
-			ok, err := inst.IsInstalled()
+			path := resolvePath()
+			ok, err := newHookStatusInstaller(toolName, path).IsInstalled()
 			if err != nil {
 				return err
 			}
 			if ok {
-				fmt.Fprintf(cmd.OutOrStdout(), "✓ mosaic hooks installed in %s\n", inst.Path)
+				fmt.Fprintf(cmd.OutOrStdout(), "✓ mosaic hooks installed in %s\n", path)
 			} else {
-				fmt.Fprintf(cmd.OutOrStdout(), "✗ mosaic hooks NOT installed in %s\n", inst.Path)
+				fmt.Fprintf(cmd.OutOrStdout(), "✗ mosaic hooks NOT installed in %s\n", path)
 			}
 			return nil
 		},
 	})
 
 	return root
+}
+
+// hookFile is the uninstall/status surface shared by the
+// settings.json-shaped installer and agy's named-hook installer.
+type hookFile interface {
+	IsInstalled() (bool, error)
+	Uninstall() error
+}
+
+func newHookStatusInstaller(toolName, path string) hookFile {
+	if toolName == "agy" {
+		return hook.NewAgyInstaller(path)
+	}
+	return hook.NewInstaller(path)
 }

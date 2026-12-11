@@ -148,7 +148,7 @@ func (m *Model) newWizardState() wizardState {
 		tool:            defaultTool,
 		wantWorktree:    m.config.Worktree.AutoWorktree,
 		setup:           defaultSetup,
-		toolChoice:      []string{"claude", "codex", "gemini", "shell"},
+		toolChoice:      []string{"claude", "codex", "gemini", "agy", "shell"},
 		setupChoice:     buildSetupChoices(m.config),
 		// Default to host execution; Docker is strictly opt-in.
 		sandboxMode:     sandbox.ModeNone,

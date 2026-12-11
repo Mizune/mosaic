@@ -73,7 +73,7 @@ then `release` waits for both.
 |---|---|---|---|---|
 | `name` | string | ✓ | — | Unique within the plan; becomes the suffix of the worker session name (`<conductor>-<name>`). |
 | `prompt` | string | ✓ | — | The first message mosaic types into the worker pane after the agent boots. For `tool = "shell"` this becomes the initial shell command. |
-| `tool` | string |   | `"claude"` | `claude` / `codex` / `gemini` / `shell` |
+| `tool` | string |   | `"claude"` | `claude` / `codex` / `gemini` / `agy` / `shell` |
 | `depends_on` | []string |   | `[]` | Other task names that must complete before this one dispatches. |
 | `branch` | string |   | `task/<conductor>/<name>` | Git branch name the worktree is checked out on. |
 | `setup` | string |   | inherited from `worker_setup` | Worktree setup recipe name. |

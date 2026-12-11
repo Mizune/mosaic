@@ -16,6 +16,7 @@ func TestLaunchCommandForTool(t *testing.T) {
 		{store.ToolClaude, "claude"},
 		{store.ToolCodex, "codex"},
 		{store.ToolGemini, "gemini"},
+		{store.ToolAgy, "agy"},
 		{store.ToolShell, ""},
 		{"", ""},
 		{"aider", "aider"}, // unknown falls through to tool name
@@ -80,5 +81,33 @@ func TestLaunchCommandForSession_ShellStaysEmpty(t *testing.T) {
 	flags := config.ToolLaunchFlags{ExtraArgs: []string{"--anything"}}
 	if got := service.LaunchCommandForSession(store.ToolShell, "", flags, false); got != "" {
 		t.Errorf("shell launch should stay empty even with flags, got %q", got)
+	}
+}
+
+func TestLaunchCommandForSession_Agy(t *testing.T) {
+	cases := []struct {
+		name    string
+		flags   config.ToolLaunchFlags
+		respawn bool
+		want    string
+	}{
+		{"fresh", config.ToolLaunchFlags{}, false, "agy"},
+		{"respawn continues", config.ToolLaunchFlags{}, true, "agy --continue"},
+		{"auto continue", config.ToolLaunchFlags{AutoContinue: true}, false, "agy --continue"},
+		{
+			"typed flags",
+			config.ToolLaunchFlags{BypassPermissions: true, Model: "gemini-3-pro", ExtraArgs: []string{"--effort", "high"}},
+			false,
+			"agy --dangerously-skip-permissions --model gemini-3-pro --effort high",
+		},
+		{"claude-only auto mode ignored", config.ToolLaunchFlags{AutoMode: true}, false, "agy"},
+		{"codex-only sandbox ignored", config.ToolLaunchFlags{Sandbox: "workspace-write"}, false, "agy"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := service.LaunchCommandForSession(store.ToolAgy, "", c.flags, c.respawn); got != c.want {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
 	}
 }

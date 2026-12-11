@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- agy (Antigravity CLI) as a session tool: `agy` in the new-session
+  wizard, `mosaic new --tool agy` and conductor plans; `--continue` on
+  re-attach; `[mosaic.tools.agy]` maps `model` and `bypass_permissions`;
+  `mosaic hook install --tool agy` writes busy/idle hooks into
+  `~/.gemini/config/hooks.json`
 - Artifact viewer: Mermaid blocks and image / HTML files written by
   an agent are detected from Claude Code transcripts, listed per
   session (`o`, badge in the preview tab strip) and opened in a cmux

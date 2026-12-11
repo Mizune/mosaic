@@ -12,7 +12,7 @@
 > A TUI command center for running 10+ AI coding agents in parallel.
 
 `mosaic` is a terminal session manager for [Claude Code](https://docs.anthropic.com/claude/docs/claude-code),
-Codex, Gemini and similar LLM CLI agents. It treats every agent you
+Codex, Gemini, agy (Antigravity CLI) and similar LLM CLI agents. It treats every agent you
 spawn as a first-class session with its own git worktree, sub-agent
 visibility, attention detection, and a lazygit-style TUI that lets
 you bounce between dozens of simultaneous conversations without
@@ -82,7 +82,7 @@ vhs docs/assets/diff-view.tape    # Diff View + hunk stage + commit
 
 - `tmux` 3.2+
 - `git` 2.20+
-- `claude` / `codex` / `gemini` CLI — whichever tools you plan to
+- `claude` / `codex` / `gemini` / `agy` CLI — whichever tools you plan to
   orchestrate
 - A terminal with true-color support for the richest theme experience
 

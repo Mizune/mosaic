@@ -68,7 +68,7 @@ type conductorWizardCompleteMsg struct {
 	err  error
 }
 
-var cwToolChoices = []string{"claude", "codex", "gemini", "shell"}
+var cwToolChoices = []string{"claude", "codex", "gemini", "agy", "shell"}
 
 // --- Templates ---
 

@@ -31,6 +31,7 @@ const (
 	ToolClaude SessionTool = "claude"
 	ToolCodex  SessionTool = "codex"
 	ToolGemini SessionTool = "gemini"
+	ToolAgy    SessionTool = "agy"
 	ToolShell  SessionTool = "shell"
 )
 

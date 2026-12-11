@@ -79,7 +79,7 @@ From the TOP screen, press `n` to open the new-session wizard:
 1. **Name** — fuzzy-autocompletes recent names.
 2. **Project** — existing projects in a list, or "+ new" to pick
    the current directory.
-3. **Tool** — claude / codex / gemini / shell.
+3. **Tool** — claude / codex / gemini / agy / shell.
 4. **Worktree & setup** — optionally create a git worktree on a
    fresh branch, with a setup recipe (`.env` copy, `pnpm install`,
    post-create hook).

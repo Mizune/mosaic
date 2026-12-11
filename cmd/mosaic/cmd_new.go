@@ -120,7 +120,7 @@ func newCreateCmd() *cobra.Command {
 	}
 	addRuntimeFlags(cmd, &opts)
 	cmd.Flags().StringVar(&projectFlag, "path", "", "Source repository / project root")
-	cmd.Flags().StringVar(&toolFlag, "tool", "", "Tool to launch (claude, codex, gemini, shell)")
+	cmd.Flags().StringVar(&toolFlag, "tool", "", "Tool to launch (claude, codex, gemini, agy, shell)")
 	cmd.Flags().StringVar(&branchFlag, "branch", "", "Branch name (required with --worktree)")
 	cmd.Flags().StringVar(&commandFlag, "cmd", "", "Initial command to run in the tmux pane")
 	cmd.Flags().BoolVar(&worktreeFlag, "worktree", false, "Create a git worktree for the session")

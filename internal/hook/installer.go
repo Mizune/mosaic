@@ -82,6 +82,7 @@ const (
 	EventPermissionRequest  EventName = "PermissionRequest"
 	EventPreToolUse         EventName = "PreToolUse"
 	EventPostToolUse        EventName = "PostToolUse"
+	EventPreInvocation      EventName = "PreInvocation"
 )
 
 // MosaicHookSet is the canonical set of hooks mosaic installs. Tests

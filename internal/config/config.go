@@ -102,7 +102,7 @@ type MosaicSection struct {
 	DisableUpdateCheck bool `toml:"disable_update_check"`
 
 	// Tools holds per-tool launch flag overrides. The map key
-	// is the tool name (claude / codex / gemini / shell) and
+	// is the tool name (claude / codex / gemini / agy / shell) and
 	// the value is a flag set that mosaic appends after the
 	// base launcher.
 	Tools map[string]ToolLaunchFlags `toml:"tools"`

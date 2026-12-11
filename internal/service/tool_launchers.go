@@ -29,6 +29,8 @@ func LaunchCommandForTool(tool store.SessionTool) string {
 		return "codex"
 	case store.ToolGemini:
 		return "gemini"
+	case store.ToolAgy:
+		return "agy"
 	case store.ToolShell, "":
 		return ""
 	default:
@@ -99,8 +101,14 @@ func LaunchArgvForSession(tool store.SessionTool, worktreePath string, flags con
 	if tool == store.ToolCodex && (respawn || flags.AutoContinue) {
 		parts = append(parts, "resume", "--last")
 	}
+	if tool == store.ToolAgy && (respawn || flags.AutoContinue) {
+		// agy scopes `--continue` to conversations started in the
+		// current directory, so no transcript probe is needed.
+		parts = append(parts, "--continue")
+	}
 	parts = append(parts, claudeFlagArgs(tool, flags)...)
 	parts = append(parts, codexFlagArgs(tool, flags)...)
+	parts = append(parts, agyFlagArgs(tool, flags)...)
 	if len(flags.ExtraArgs) > 0 {
 		parts = append(parts, flags.ExtraArgs...)
 	}
@@ -180,6 +188,22 @@ func codexFlagArgs(tool store.SessionTool, flags config.ToolLaunchFlags) []strin
 	}
 	if flags.BypassCodexSandbox {
 		out = append(out, "--dangerously-bypass-approvals-and-sandbox")
+	}
+	return out
+}
+
+// agyFlagArgs maps the typed config knobs that the Antigravity CLI
+// documents (https://antigravity.google/docs/cli/reference).
+func agyFlagArgs(tool store.SessionTool, flags config.ToolLaunchFlags) []string {
+	if tool != store.ToolAgy {
+		return nil
+	}
+	var out []string
+	if flags.BypassPermissions {
+		out = append(out, "--dangerously-skip-permissions")
+	}
+	if flags.Model != "" {
+		out = append(out, "--model", flags.Model)
 	}
 	return out
 }
