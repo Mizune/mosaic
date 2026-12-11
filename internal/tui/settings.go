@@ -46,7 +46,7 @@ type editableSetting struct {
 
 var settingsSchema = []editableSetting{
 	{settingDefaultTool, "default_tool", "enum",
-		[]string{"claude", "codex", "gemini", "shell"}, "General"},
+		[]string{"claude", "codex", "gemini", "agy", "shell"}, "General"},
 	{settingLogLevel, "log_level", "enum",
 		[]string{"debug", "info", "warn", "error"}, ""},
 	{settingTheme, "theme", "enum",

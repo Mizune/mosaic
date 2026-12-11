@@ -1,6 +1,7 @@
 # Agent hooks
 
-mosaic installs a small set of hooks so Claude Code or Codex can notify
+mosaic installs a small set of hooks so Claude Code, Codex or agy
+(the Antigravity CLI) can notify
 mosaic the moment the agent's state changes. With hooks, mosaic sees
 busy/idle transitions in single milliseconds; without them it still
 works via transcript discovery and tmux OSC scanning where available,
@@ -15,13 +16,15 @@ hooks owned by other tools.
 ```bash
 mosaic hook install                  # Claude: ~/.claude/settings.json
 mosaic hook install --tool codex     # Codex: ~/.codex/hooks.json
+mosaic hook install --tool agy       # agy: ~/.gemini/config/hooks.json
 mosaic hook status --tool codex      # ✓ / ✗ indicator
 mosaic hook uninstall --tool codex   # removes only the mosaic entries
 ```
 
 All three commands accept `--settings <path>` to override the
 target file (tests use this). The default is `~/.claude/settings.json`
-for Claude and `~/.codex/hooks.json` for Codex.
+for Claude, `~/.codex/hooks.json` for Codex and
+`~/.gemini/config/hooks.json` for agy.
 
 The installer is a transactional JSON merge: it writes to a
 `.tmp` file and renames into place, so a crashed install never
@@ -44,6 +47,15 @@ Codex installs `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`,
 and `PermissionRequest`. `PermissionRequest` is treated as blocking
 attention; `PreToolUse` marks the session running; `PostToolUse` and
 `Stop` mark it idle.
+
+agy keeps hooks under a named entry, so mosaic writes a single
+`"mosaic"` hook with two events (format: [Antigravity hooks
+docs](https://antigravity.google/docs/hooks)). `PreInvocation` marks
+the session running and `Stop` marks it idle. agy has no notification
+or permission-request event, so a pending tool approval in agy does
+not reach mosaic through hooks. `mosaic hook uninstall --tool agy`
+removes only the `"mosaic"` entry. agy does not load hooks from
+`settings.json`, which is why mosaic writes `hooks.json`.
 
 All of them gate on four environment variables:
 

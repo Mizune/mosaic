@@ -63,7 +63,7 @@ mosaic doctor --print-config
 ## `[mosaic.tools.<tool>]` — per-tool launch flags
 
 Each agent can have its own flag set appended after the standard
-launcher. `claude` and `codex` both have typed options; other tools
+launcher. `claude`, `codex` and `agy` have typed options; other tools
 accept `extra_args`.
 
 ```toml
@@ -80,9 +80,19 @@ web_search      = true               # adds --search
 no_alt_screen   = true               # adds --no-alt-screen
 auto_continue   = true               # new sessions use `codex resume --last`
 extra_args      = ["--strict-config"]
+
+[mosaic.tools.agy]                   # Antigravity CLI
+model              = "<slug>"        # adds --model; list slugs with `agy models`
+bypass_permissions = true            # adds --dangerously-skip-permissions
+auto_continue      = true            # new sessions use `agy --continue`
+extra_args         = ["--effort", "high"]
 ```
 
-mosaic never enables Claude `--dangerously-skip-permissions` or Codex
+Re-attaching to an agy session whose pane died always adds
+`--continue`; agy resumes the most recent conversation started in the
+session's directory.
+
+mosaic never enables Claude or agy `--dangerously-skip-permissions` or Codex
 `--dangerously-bypass-approvals-and-sandbox` implicitly. You must opt in
 via this table.
 
@@ -194,8 +204,9 @@ events    = []              # reserved; not wired yet
 ```
 
 Claude hooks live in `~/.claude/settings.json`; Codex hooks live in
-`~/.codex/hooks.json`. Manage them with `mosaic hook install --tool
-claude` or `mosaic hook install --tool codex`. See [hooks.md](hooks.md).
+`~/.codex/hooks.json`; agy hooks live in `~/.gemini/config/hooks.json`.
+Manage them with `mosaic hook install --tool claude|codex|agy`. See
+[hooks.md](hooks.md).
 
 ## `[viewer]` — artifact viewer
 

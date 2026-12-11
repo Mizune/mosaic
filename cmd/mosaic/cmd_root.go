@@ -29,7 +29,7 @@ func newRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "mosaic",
 		Short: "TUI command center for parallel AI coding agents",
-		Long: `mosaic is a terminal session manager for Claude Code, Codex, Gemini and
+		Long: `mosaic is a terminal session manager for Claude Code, Codex, Gemini, agy and
 similar LLM coding agents. It provides sub-agent visibility, attention
 detection, declarative worktree setup, and a built-in conductor.`,
 		Version:           version,
