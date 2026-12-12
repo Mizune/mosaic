@@ -6,7 +6,9 @@ import (
 	"bufio"
 	"encoding/json"
 	"os"
+	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -19,6 +21,10 @@ type SessionMeta struct {
 	CLIVersion string
 	Path       string
 	Timestamp  time.Time
+	// IsSubagent is true for rollouts Codex spawns for a helper agent
+	// (session_meta source is an object with a "subagent" key). They share
+	// the parent's cwd but are not the conversation a user would resume.
+	IsSubagent bool
 }
 
 // SessionsRoot returns ~/.codex/sessions for the supplied home
@@ -33,7 +39,8 @@ func SessionsRoot(home string) string {
 }
 
 // FindLatestSession returns the newest Codex rollout whose recorded cwd
-// belongs to worktreePath and whose timestamp is not before earliest.
+// is the worktree itself or lies inside it, and whose timestamp is not
+// before earliest. Subagent rollouts and rollouts without a cwd are skipped.
 func FindLatestSession(home, worktreePath string, earliest time.Time) (SessionMeta, bool) {
 	root := SessionsRoot(home)
 	var best SessionMeta
@@ -52,7 +59,7 @@ func FindLatestSession(home, worktreePath string, earliest time.Time) (SessionMe
 		if !earliest.IsZero() && meta.Timestamp.Before(earliest) {
 			return nil
 		}
-		if meta.CWD != "" && !sameTree(meta.CWD, worktreePath) {
+		if meta.IsSubagent || meta.CWD == "" || !withinTree(meta.CWD, worktreePath) {
 			return nil
 		}
 		if best.ID == "" || meta.Timestamp.After(best.Timestamp) {
@@ -82,9 +89,10 @@ func ReadSessionMeta(path string) (SessionMeta, bool) {
 			Timestamp string `json:"timestamp"`
 			Type      string `json:"type"`
 			Payload   struct {
-				ID         string `json:"id"`
-				CWD        string `json:"cwd"`
-				CLIVersion string `json:"cli_version"`
+				ID         string          `json:"id"`
+				CWD        string          `json:"cwd"`
+				CLIVersion string          `json:"cli_version"`
+				Source     json.RawMessage `json:"source"`
 			} `json:"payload"`
 		}
 		if err := json.Unmarshal(scanner.Bytes(), &row); err != nil {
@@ -98,6 +106,7 @@ func ReadSessionMeta(path string) (SessionMeta, bool) {
 			ID:         row.Payload.ID,
 			CWD:        row.Payload.CWD,
 			CLIVersion: row.Payload.CLIVersion,
+			IsSubagent: isSubagentSource(row.Payload.Source),
 			Path:       path,
 			Timestamp:  ts,
 		}, true
@@ -105,8 +114,51 @@ func ReadSessionMeta(path string) (SessionMeta, bool) {
 	return SessionMeta{}, false
 }
 
-func sameTree(a, b string) bool {
-	ca := filepath.Clean(a)
-	cb := filepath.Clean(b)
-	return strings.HasPrefix(ca, cb) || strings.HasPrefix(cb, ca)
+// isSubagentSource reports whether a session_meta source is the object form
+// {"subagent": ...}. Interactive sources are plain strings such as "vscode".
+func isSubagentSource(raw json.RawMessage) bool {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return false
+	}
+	_, ok := obj["subagent"]
+	return ok
+}
+
+// withinTree reports whether child equals root or is located inside it,
+// comparing whole path elements so "/repo-other" is not inside "/repo".
+func withinTree(child, root string) bool {
+	c, r := normalizePath(child), normalizePath(root)
+	if c == "" || r == "" {
+		return false
+	}
+	if c == r {
+		return true
+	}
+	if !strings.HasSuffix(r, "/") {
+		r += "/"
+	}
+	return strings.HasPrefix(c, r)
+}
+
+// normalizePath cleans p into a slash-separated form. Windows-style paths
+// (drive letter or UNC prefix, or any path on Windows) are folded to
+// lower case with backslashes converted, because those file systems are
+// case-insensitive; other paths keep their case.
+func normalizePath(p string) string {
+	if p == "" {
+		return ""
+	}
+	if runtime.GOOS == "windows" || isWindowsPath(p) {
+		return strings.ToLower(path.Clean(strings.ReplaceAll(p, `\`, "/")))
+	}
+	return path.Clean(p)
+}
+
+func isWindowsPath(p string) bool {
+	if strings.HasPrefix(p, `\\`) {
+		return true
+	}
+	return len(p) >= 2 && p[1] == ':' &&
+		(p[0] >= 'a' && p[0] <= 'z' || p[0] >= 'A' && p[0] <= 'Z')
 }
