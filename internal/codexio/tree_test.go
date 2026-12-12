@@ -1,6 +1,8 @@
 package codexio
 
 import (
+	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 )
@@ -24,12 +26,56 @@ func TestWithinTree(t *testing.T) {
 		{"windows mixed separators", `D:/orca/wt/pkg`, `D:\orca\wt`, true},
 		{"windows sibling name", `D:\orca\wt-2`, `D:\orca\wt`, false},
 		{"windows parent", `D:\orca`, `D:\orca\wt`, false},
+		{"windows extended-length child", `\\?\D:\orca\wt\pkg`, `D:\orca\wt`, true},
+		{"windows extended-length root", `D:\orca\wt\pkg`, `\\?\d:\ORCA\wt`, true},
+		{"windows extended-length sibling", `\\?\D:\orca\wt-2`, `D:\orca\wt`, false},
+		{"unc inside", `\\srv\share\wt\pkg`, `\\srv\share\wt`, true},
+		{"unc extended-length equals unc", `\\?\UNC\SRV\share\wt\pkg`, `\\srv\share\wt`, true},
+		{"unc different server", `\\other\share\wt`, `\\srv\share\wt`, false},
+		{"unc different share", `\\srv\other\wt`, `\\srv\share\wt`, false},
+		{"unc is not a drive path", `\\srv\share\wt`, `/srv/share/wt`, false},
 		{"windows other drive", `E:\orca\wt`, `D:\orca\wt`, false},
 	}
 	for _, tc := range cases {
 		if tc.name == "unix is case sensitive" && runtime.GOOS == "windows" {
 			continue // Windows paths are compared case-insensitively
 		}
+		if got := withinTree(tc.child, tc.root); got != tc.want {
+			t.Errorf("%s: withinTree(%q, %q) = %v, want %v", tc.name, tc.child, tc.root, got, tc.want)
+		}
+	}
+}
+
+func TestWithinTreeResolvesSymlinks(t *testing.T) {
+	base := t.TempDir()
+	real := filepath.Join(base, "real")
+	outside := filepath.Join(base, "outside")
+	for _, d := range []string{filepath.Join(real, "pkg"), outside} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	alias := filepath.Join(base, "alias")
+	if err := os.Symlink(real, alias); err != nil {
+		t.Skipf("cannot create symlinks here: %v", err)
+	}
+	escape := filepath.Join(real, "escape")
+	if err := os.Symlink(outside, escape); err != nil {
+		t.Skipf("cannot create symlinks here: %v", err)
+	}
+
+	cases := []struct {
+		name        string
+		child, root string
+		want        bool
+	}{
+		{"worktree reached via alias", filepath.Join(real, "pkg"), alias, true},
+		{"rollout cwd reached via alias", filepath.Join(alias, "pkg"), real, true},
+		{"missing dir under alias", filepath.Join(alias, "gone", "x"), real, true},
+		{"link inside worktree pointing outside", filepath.Join(escape, "x"), real, false},
+		{"link inside worktree pointing outside, exists", escape, real, false},
+	}
+	for _, tc := range cases {
 		if got := withinTree(tc.child, tc.root); got != tc.want {
 			t.Errorf("%s: withinTree(%q, %q) = %v, want %v", tc.name, tc.child, tc.root, got, tc.want)
 		}

@@ -141,18 +141,59 @@ func withinTree(child, root string) bool {
 	return strings.HasPrefix(c, r)
 }
 
-// normalizePath cleans p into a slash-separated form. Windows-style paths
-// (drive letter or UNC prefix, or any path on Windows) are folded to
-// lower case with backslashes converted, because those file systems are
+// normalizePath resolves symlinks and junctions where the path exists locally,
+// then cleans p into a slash-separated form. Windows-style paths (drive
+// letter or UNC prefix, or any path on Windows) are folded to lower case
+// with backslashes converted, because those file systems are
 // case-insensitive; other paths keep their case.
 func normalizePath(p string) string {
 	if p == "" {
 		return ""
 	}
-	if runtime.GOOS == "windows" || isWindowsPath(p) {
-		return strings.ToLower(path.Clean(strings.ReplaceAll(p, `\`, "/")))
+	p = resolveExisting(p)
+	if runtime.GOOS != "windows" && !isWindowsPath(p) {
+		return path.Clean(p)
 	}
-	return path.Clean(p)
+	s := strings.ReplaceAll(p, `\`, "/")
+	// Extended-length and device prefixes name the same volume as the plain
+	// form: //?/C:/x is C:/x and //?/UNC/srv/share/x is //srv/share/x.
+	unc := false
+	switch {
+	case strings.HasPrefix(s, "//?/UNC/"), strings.HasPrefix(s, "//./UNC/"):
+		s, unc = s[len("//?/UNC/"):], true
+	case strings.HasPrefix(s, "//?/"), strings.HasPrefix(s, "//./"):
+		s = s[len("//?/"):]
+	case strings.HasPrefix(s, "//"):
+		s, unc = s[2:], true
+	}
+	s = strings.ToLower(path.Clean(s))
+	if unc {
+		// path.Clean would have collapsed the leading double slash.
+		return "//" + s
+	}
+	return s
+}
+
+// resolveExisting returns p with symlinks resolved. When p itself is gone,
+// the nearest existing ancestor is resolved and the remainder re-appended;
+// if nothing resolves, p is returned unchanged.
+func resolveExisting(p string) string {
+	rest := ""
+	cur := filepath.Clean(p)
+	for {
+		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
+			if rest == "" {
+				return resolved
+			}
+			return filepath.Join(resolved, rest)
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur || parent == "." {
+			return p
+		}
+		rest = filepath.Join(filepath.Base(cur), rest)
+		cur = parent
+	}
 }
 
 func isWindowsPath(p string) bool {
