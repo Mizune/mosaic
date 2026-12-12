@@ -3,6 +3,7 @@ package codexio_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -125,5 +126,57 @@ func writeRolloutFile(t *testing.T, home, name string, r rollout) {
 		`","cwd":"` + strings.ReplaceAll(r.cwd, `\`, `\\`) + `","source":` + r.source + `}}` + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "rollout-"+name+".jsonl"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestFindLatestSessionRejectsUnreliableCwds(t *testing.T) {
+	base := t.TempDir()
+	wt := filepath.Join(base, "wt")
+	outside := filepath.Join(base, "outside")
+	for _, d := range []string{filepath.Join(wt, "pkg"), filepath.Join(outside, "sub"), filepath.Join(outside, "pkg")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(wt, "link")
+	if err := os.Symlink(filepath.Join(outside, "sub"), link); err != nil {
+		t.Skipf("cannot create symlinks here: %v", err)
+	}
+	dangling := filepath.Join(wt, "dangling")
+	if err := os.Symlink(filepath.Join(base, "missing"), dangling); err != nil {
+		t.Skipf("cannot create symlinks here: %v", err)
+	}
+
+	cases := []struct {
+		name string
+		cwd  string
+	}{
+		// link/.. is the target's parent (outside), not wt.
+		{"dotdot after a link", filepath.Join(link, "..", "pkg")},
+		{"dangling link", filepath.Join(dangling, "x")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if runtime.GOOS == "windows" && tc.name == "dotdot after a link" {
+				t.Skip("Windows resolves .. lexically")
+			}
+			home := writeRollouts(t, rollout{"bad", "2026-05-22T02:00:00Z", tc.cwd, `"cli"`})
+			writeRolloutFile(t, home, "good", rollout{"good", "2026-05-22T01:00:00Z", filepath.Join(wt, "pkg"), `"cli"`})
+			meta, ok := codexio.FindLatestSession(home, wt, time.Time{})
+			if !ok || meta.ID != "good" {
+				t.Fatalf("got %+v ok=%v, want good", meta, ok)
+			}
+		})
+	}
+}
+
+func TestFindLatestSessionUNC(t *testing.T) {
+	home := writeRollouts(t,
+		rollout{"rooted", "2026-05-22T02:00:00Z", `/srv/share/wt`, `"cli"`},
+		rollout{"unc", "2026-05-22T01:00:00Z", `//SRV/share/wt/pkg`, `"cli"`},
+	)
+	meta, ok := codexio.FindLatestSession(home, `\\srv\share\wt`, time.Time{})
+	if !ok || meta.ID != "unc" {
+		t.Fatalf("got %+v ok=%v, want unc", meta, ok)
 	}
 }

@@ -34,6 +34,11 @@ func TestWithinTree(t *testing.T) {
 		{"unc different server", `\\other\share\wt`, `\\srv\share\wt`, false},
 		{"unc different share", `\\srv\other\wt`, `\\srv\share\wt`, false},
 		{"unc is not a drive path", `\\srv\share\wt`, `/srv/share/wt`, false},
+		{"extended-length other drive", `\\?\c:\orca\wt\pkg`, `D:\orca\wt`, false},
+		{"extended-length drive, lower case", `\\?\d:\orca\wt\pkg`, `D:\orca\wt`, true},
+		{"extended-length unc, mixed-case marker", `\\?\unc\SRV\share\wt\pkg`, `\\srv\share\wt`, true},
+		{"slash unc keeps its double slash", `//srv/share/wt/pkg`, `\\srv\share\wt`, true},
+		{"slash unc is not a rooted path", `//srv/share/wt`, `/srv/share/wt`, false},
 		{"windows other drive", `E:\orca\wt`, `D:\orca\wt`, false},
 	}
 	for _, tc := range cases {
@@ -71,7 +76,7 @@ func TestWithinTreeResolvesSymlinks(t *testing.T) {
 	}{
 		{"worktree reached via alias", filepath.Join(real, "pkg"), alias, true},
 		{"rollout cwd reached via alias", filepath.Join(alias, "pkg"), real, true},
-		{"missing dir under alias", filepath.Join(alias, "gone", "x"), real, true},
+		{"missing dir under a link is not trusted", filepath.Join(alias, "gone", "x"), real, false},
 		{"link inside worktree pointing outside", filepath.Join(escape, "x"), real, false},
 		{"link inside worktree pointing outside, exists", escape, real, false},
 	}

@@ -5,6 +5,8 @@ package codexio
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -127,9 +129,14 @@ func isSubagentSource(raw json.RawMessage) bool {
 
 // withinTree reports whether child equals root or is located inside it,
 // comparing whole path elements so "/repo-other" is not inside "/repo".
+// A path that cannot be resolved reliably never matches.
 func withinTree(child, root string) bool {
-	c, r := normalizePath(child), normalizePath(root)
-	if c == "" || r == "" {
+	c, ok := normalizePath(child)
+	if !ok {
+		return false
+	}
+	r, ok := normalizePath(root)
+	if !ok {
 		return false
 	}
 	if c == r {
@@ -141,27 +148,42 @@ func withinTree(child, root string) bool {
 	return strings.HasPrefix(c, r)
 }
 
-// normalizePath resolves symlinks and junctions where the path exists locally,
-// then cleans p into a slash-separated form. Windows-style paths (drive
-// letter or UNC prefix, or any path on Windows) are folded to lower case
-// with backslashes converted, because those file systems are
-// case-insensitive; other paths keep their case.
-func normalizePath(p string) string {
+// normalizePath resolves symlinks and junctions in the raw path (before any
+// cleaning, so "link/.." means the link target's parent), then folds it into
+// a slash-separated comparison form. ok is false when the path is empty or
+// cannot be resolved reliably: a symlink that does not resolve, or an error
+// other than "does not exist". A plain missing path is compared lexically.
+//
+// Windows-style paths (drive letter or UNC) and every path on Windows are
+// lower-cased with backslashes converted; those are not resolved on other
+// hosts, where they do not name local files.
+func normalizePath(p string) (string, bool) {
 	if p == "" {
-		return ""
+		return "", false
 	}
-	p = resolveExisting(p)
-	if runtime.GOOS != "windows" && !isWindowsPath(p) {
-		return path.Clean(p)
+	winStyle := isWindowsPath(p)
+	if runtime.GOOS == "windows" || !winStyle {
+		resolved, err := filepath.EvalSymlinks(p)
+		switch {
+		case err == nil:
+			p = resolved
+		case errors.Is(err, fs.ErrNotExist) && !hasLinkElement(p):
+			// Not on disk: compare the cleaned text.
+		default:
+			return "", false
+		}
+	}
+	if runtime.GOOS != "windows" && !winStyle {
+		return path.Clean(p), true
 	}
 	s := strings.ReplaceAll(p, `\`, "/")
 	// Extended-length and device prefixes name the same volume as the plain
 	// form: //?/C:/x is C:/x and //?/UNC/srv/share/x is //srv/share/x.
 	unc := false
 	switch {
-	case strings.HasPrefix(s, "//?/UNC/"), strings.HasPrefix(s, "//./UNC/"):
+	case hasPrefixFold(s, "//?/UNC/"), hasPrefixFold(s, "//./UNC/"):
 		s, unc = s[len("//?/UNC/"):], true
-	case strings.HasPrefix(s, "//?/"), strings.HasPrefix(s, "//./"):
+	case hasPrefixFold(s, "//?/"), hasPrefixFold(s, "//./"):
 		s = s[len("//?/"):]
 	case strings.HasPrefix(s, "//"):
 		s, unc = s[2:], true
@@ -169,35 +191,32 @@ func normalizePath(p string) string {
 	s = strings.ToLower(path.Clean(s))
 	if unc {
 		// path.Clean would have collapsed the leading double slash.
-		return "//" + s
+		return "//" + s, true
 	}
-	return s
+	return s, true
 }
 
-// resolveExisting returns p with symlinks resolved. When p itself is gone,
-// the nearest existing ancestor is resolved and the remainder re-appended;
-// if nothing resolves, p is returned unchanged.
-func resolveExisting(p string) string {
-	rest := ""
-	cur := filepath.Clean(p)
-	for {
-		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
-			if rest == "" {
-				return resolved
-			}
-			return filepath.Join(resolved, rest)
+// hasLinkElement reports whether p or any of its ancestors is a symlink or
+// junction, which makes a "does not exist" answer unreliable (dangling link).
+func hasLinkElement(p string) bool {
+	for cur := p; ; {
+		if fi, err := os.Lstat(cur); err == nil && fi.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			return true
 		}
 		parent := filepath.Dir(cur)
-		if parent == cur || parent == "." {
-			return p
+		if parent == cur {
+			return false
 		}
-		rest = filepath.Join(filepath.Base(cur), rest)
 		cur = parent
 	}
 }
 
+func hasPrefixFold(s, prefix string) bool {
+	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
+}
+
 func isWindowsPath(p string) bool {
-	if strings.HasPrefix(p, `\\`) {
+	if strings.HasPrefix(p, `\\`) || strings.HasPrefix(p, "//") {
 		return true
 	}
 	return len(p) >= 2 && p[1] == ':' &&
