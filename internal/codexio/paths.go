@@ -5,8 +5,12 @@ package codexio
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -19,6 +23,10 @@ type SessionMeta struct {
 	CLIVersion string
 	Path       string
 	Timestamp  time.Time
+	// IsSubagent is true for rollouts Codex spawns for a helper agent
+	// (session_meta source is an object with a "subagent" key). They share
+	// the parent's cwd but are not the conversation a user would resume.
+	IsSubagent bool
 }
 
 // SessionsRoot returns ~/.codex/sessions for the supplied home
@@ -33,7 +41,8 @@ func SessionsRoot(home string) string {
 }
 
 // FindLatestSession returns the newest Codex rollout whose recorded cwd
-// belongs to worktreePath and whose timestamp is not before earliest.
+// is the worktree itself or lies inside it, and whose timestamp is not
+// before earliest. Subagent rollouts and rollouts without a cwd are skipped.
 func FindLatestSession(home, worktreePath string, earliest time.Time) (SessionMeta, bool) {
 	root := SessionsRoot(home)
 	var best SessionMeta
@@ -52,7 +61,7 @@ func FindLatestSession(home, worktreePath string, earliest time.Time) (SessionMe
 		if !earliest.IsZero() && meta.Timestamp.Before(earliest) {
 			return nil
 		}
-		if meta.CWD != "" && !sameTree(meta.CWD, worktreePath) {
+		if meta.IsSubagent || meta.CWD == "" || !withinTree(meta.CWD, worktreePath) {
 			return nil
 		}
 		if best.ID == "" || meta.Timestamp.After(best.Timestamp) {
@@ -82,9 +91,10 @@ func ReadSessionMeta(path string) (SessionMeta, bool) {
 			Timestamp string `json:"timestamp"`
 			Type      string `json:"type"`
 			Payload   struct {
-				ID         string `json:"id"`
-				CWD        string `json:"cwd"`
-				CLIVersion string `json:"cli_version"`
+				ID         string          `json:"id"`
+				CWD        string          `json:"cwd"`
+				CLIVersion string          `json:"cli_version"`
+				Source     json.RawMessage `json:"source"`
 			} `json:"payload"`
 		}
 		if err := json.Unmarshal(scanner.Bytes(), &row); err != nil {
@@ -98,6 +108,7 @@ func ReadSessionMeta(path string) (SessionMeta, bool) {
 			ID:         row.Payload.ID,
 			CWD:        row.Payload.CWD,
 			CLIVersion: row.Payload.CLIVersion,
+			IsSubagent: isSubagentSource(row.Payload.Source),
 			Path:       path,
 			Timestamp:  ts,
 		}, true
@@ -105,8 +116,109 @@ func ReadSessionMeta(path string) (SessionMeta, bool) {
 	return SessionMeta{}, false
 }
 
-func sameTree(a, b string) bool {
-	ca := filepath.Clean(a)
-	cb := filepath.Clean(b)
-	return strings.HasPrefix(ca, cb) || strings.HasPrefix(cb, ca)
+// isSubagentSource reports whether a session_meta source is the object form
+// {"subagent": ...}. Interactive sources are plain strings such as "vscode".
+func isSubagentSource(raw json.RawMessage) bool {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return false
+	}
+	_, ok := obj["subagent"]
+	return ok
+}
+
+// withinTree reports whether child equals root or is located inside it,
+// comparing whole path elements so "/repo-other" is not inside "/repo".
+// A path that cannot be resolved reliably never matches.
+func withinTree(child, root string) bool {
+	c, ok := normalizePath(child)
+	if !ok {
+		return false
+	}
+	r, ok := normalizePath(root)
+	if !ok {
+		return false
+	}
+	if c == r {
+		return true
+	}
+	if !strings.HasSuffix(r, "/") {
+		r += "/"
+	}
+	return strings.HasPrefix(c, r)
+}
+
+// normalizePath resolves symlinks and junctions in the raw path (before any
+// cleaning, so "link/.." means the link target's parent), then folds it into
+// a slash-separated comparison form. ok is false when the path is empty or
+// cannot be resolved reliably: a symlink that does not resolve, or an error
+// other than "does not exist". A plain missing path is compared lexically.
+//
+// Windows-style paths (drive letter or UNC) and every path on Windows are
+// lower-cased with backslashes converted; those are not resolved on other
+// hosts, where they do not name local files.
+func normalizePath(p string) (string, bool) {
+	if p == "" {
+		return "", false
+	}
+	winStyle := isWindowsPath(p)
+	if runtime.GOOS == "windows" || !winStyle {
+		resolved, err := filepath.EvalSymlinks(p)
+		switch {
+		case err == nil:
+			p = resolved
+		case errors.Is(err, fs.ErrNotExist) && !hasLinkElement(p):
+			// Not on disk: compare the cleaned text.
+		default:
+			return "", false
+		}
+	}
+	if runtime.GOOS != "windows" && !winStyle {
+		return path.Clean(p), true
+	}
+	s := strings.ReplaceAll(p, `\`, "/")
+	// Extended-length and device prefixes name the same volume as the plain
+	// form: //?/C:/x is C:/x and //?/UNC/srv/share/x is //srv/share/x.
+	unc := false
+	switch {
+	case hasPrefixFold(s, "//?/UNC/"), hasPrefixFold(s, "//./UNC/"):
+		s, unc = s[len("//?/UNC/"):], true
+	case hasPrefixFold(s, "//?/"), hasPrefixFold(s, "//./"):
+		s = s[len("//?/"):]
+	case strings.HasPrefix(s, "//"):
+		s, unc = s[2:], true
+	}
+	s = strings.ToLower(path.Clean(s))
+	if unc {
+		// path.Clean would have collapsed the leading double slash.
+		return "//" + s, true
+	}
+	return s, true
+}
+
+// hasLinkElement reports whether p or any of its ancestors is a symlink or
+// junction, which makes a "does not exist" answer unreliable (dangling link).
+func hasLinkElement(p string) bool {
+	for cur := p; ; {
+		if fi, err := os.Lstat(cur); err == nil && fi.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			return true
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return false
+		}
+		cur = parent
+	}
+}
+
+func hasPrefixFold(s, prefix string) bool {
+	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
+}
+
+func isWindowsPath(p string) bool {
+	if strings.HasPrefix(p, `\\`) || strings.HasPrefix(p, "//") {
+		return true
+	}
+	return len(p) >= 2 && p[1] == ':' &&
+		(p[0] >= 'a' && p[0] <= 'z' || p[0] >= 'A' && p[0] <= 'Z')
 }
