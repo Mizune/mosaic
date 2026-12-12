@@ -152,7 +152,7 @@ func TestFindLatestSessionRejectsUnreliableCwds(t *testing.T) {
 		cwd  string
 	}{
 		// link/.. is the target's parent (outside), not wt.
-		{"dotdot after a link", filepath.Join(link, "..", "pkg")},
+		{"dotdot after a link", link + string(filepath.Separator) + ".." + string(filepath.Separator) + "pkg"}, // Join would clean the ".." away
 		{"dangling link", filepath.Join(dangling, "x")},
 	}
 	for _, tc := range cases {
