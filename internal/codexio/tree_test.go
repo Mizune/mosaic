@@ -39,6 +39,8 @@ func TestWithinTree(t *testing.T) {
 		{"extended-length unc, mixed-case marker", `\\?\unc\SRV\share\wt\pkg`, `\\srv\share\wt`, true},
 		{"slash unc keeps its double slash", `//srv/share/wt/pkg`, `\\srv\share\wt`, true},
 		{"slash unc is not a rooted path", `//srv/share/wt`, `/srv/share/wt`, false},
+		{"unc never inside a rooted path", `//srv/share/pkg`, `/`, false},
+		{"rooted path never inside unc", `/srv/share/pkg`, `//srv/share`, false},
 		{"windows other drive", `E:\orca\wt`, `D:\orca\wt`, false},
 	}
 	for _, tc := range cases {

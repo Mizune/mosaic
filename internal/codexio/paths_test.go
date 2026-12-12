@@ -154,10 +154,12 @@ func TestFindLatestSessionRejectsUnreliableCwds(t *testing.T) {
 		// link/.. is the target's parent (outside), not wt.
 		{"dotdot after a link", link + string(filepath.Separator) + ".." + string(filepath.Separator) + "pkg"}, // Join would clean the ".." away
 		{"dangling link", filepath.Join(dangling, "x")},
+		// gone was deleted; lexically this is wt/gone, but link/.. is outside.
+		{"dotdot after a link, target missing", link + string(filepath.Separator) + ".." + string(filepath.Separator) + "gone"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if runtime.GOOS == "windows" && tc.name == "dotdot after a link" {
+			if runtime.GOOS == "windows" && strings.HasPrefix(tc.name, "dotdot") {
 				t.Skip("Windows resolves .. lexically")
 			}
 			home := writeRollouts(t, rollout{"bad", "2026-05-22T02:00:00Z", tc.cwd, `"cli"`})
@@ -178,5 +180,17 @@ func TestFindLatestSessionUNC(t *testing.T) {
 	meta, ok := codexio.FindLatestSession(home, `\\srv\share\wt`, time.Time{})
 	if !ok || meta.ID != "unc" {
 		t.Fatalf("got %+v ok=%v, want unc", meta, ok)
+	}
+}
+
+func TestFindLatestSessionUNCNeverMatchesRoot(t *testing.T) {
+	home := writeRollouts(t, rollout{"unc", "2026-05-22T02:00:00Z", `//srv/share/pkg`, `"cli"`})
+	writeRolloutFile(t, home, "good", rollout{"good", "2026-05-22T01:00:00Z", "/pkg", `"cli"`})
+	meta, ok := codexio.FindLatestSession(home, "/", time.Time{})
+	if runtime.GOOS == "windows" {
+		t.Skip("/ is the current drive root on Windows")
+	}
+	if !ok || meta.ID != "good" {
+		t.Fatalf("got %+v ok=%v, want good", meta, ok)
 	}
 }

@@ -139,6 +139,11 @@ func withinTree(child, root string) bool {
 	if !ok {
 		return false
 	}
+	// UNC paths ("//server/share/...") live in their own namespace and never
+	// match a rooted path, so "/" does not contain "//srv/share".
+	if strings.HasPrefix(c, "//") != strings.HasPrefix(r, "//") {
+		return false
+	}
 	if c == r {
 		return true
 	}
@@ -167,8 +172,9 @@ func normalizePath(p string) (string, bool) {
 		switch {
 		case err == nil:
 			p = resolved
-		case errors.Is(err, fs.ErrNotExist) && !hasLinkElement(p):
-			// Not on disk: compare the cleaned text.
+		case errors.Is(err, fs.ErrNotExist) && !hasDotDot(p) && !hasLinkElement(p):
+			// Not on disk: compare the cleaned text. A ".." element is never
+			// cleaned lexically here, since it may follow a link.
 		default:
 			return "", false
 		}
@@ -194,6 +200,16 @@ func normalizePath(p string) (string, bool) {
 		return "//" + s, true
 	}
 	return s, true
+}
+
+// hasDotDot reports whether p has a ".." path element.
+func hasDotDot(p string) bool {
+	for _, e := range strings.FieldsFunc(p, func(r rune) bool { return r == '/' || r == '\\' }) {
+		if e == ".." {
+			return true
+		}
+	}
+	return false
 }
 
 // hasLinkElement reports whether p or any of its ancestors is a symlink or
