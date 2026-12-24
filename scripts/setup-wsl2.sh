@@ -120,7 +120,7 @@ install_go() {
 
   local tarball="go${GO_VERSION}.linux-${arch}.tar.gz"
   local url="https://go.dev/dl/${tarball}"
-  local tmpdir
+  # Not local: the EXIT trap runs after this function has returned.
   tmpdir=$(mktemp -d)
   trap 'rm -rf "$tmpdir"' EXIT
 
