@@ -51,7 +51,8 @@ The script is idempotent and will:
 
 1. Install `tmux`, `git`, `curl`, `build-essential` via `apt`
 2. Verify tmux is 3.2 or newer (mosaic's minimum)
-3. Install Go 1.26+ to `/usr/local/go` (skipped if already present)
+3. Install Go 1.26.12 to `/usr/local/go` (skipped if Go 1.26.12 or newer is
+   already present; set `GO_VERSION` to change the version)
 4. Build the `./bin/mosaic` binary
 5. Run `mosaic doctor` to confirm the environment
 
