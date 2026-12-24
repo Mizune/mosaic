@@ -249,7 +249,7 @@ mosaic/
 
 ## Stack
 
-- **Go 1.25+** (pure Go, no CGO — cross-compiles trivially)
+- **Go 1.26+** (pure Go, no CGO — cross-compiles trivially)
 - [Bubble Tea](https://github.com/charmbracelet/bubbletea) +
   [Lipgloss](https://github.com/charmbracelet/lipgloss) — TUI framework
 - [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) — pure-Go SQLite

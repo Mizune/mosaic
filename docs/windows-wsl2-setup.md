@@ -51,7 +51,7 @@ The script is idempotent and will:
 
 1. Install `tmux`, `git`, `curl`, `build-essential` via `apt`
 2. Verify tmux is 3.2 or newer (mosaic's minimum)
-3. Install Go 1.25+ to `/usr/local/go` (skipped if already present)
+3. Install Go 1.26+ to `/usr/local/go` (skipped if already present)
 4. Build the `./bin/mosaic` binary
 5. Run `mosaic doctor` to confirm the environment
 
@@ -71,8 +71,8 @@ terminal or run `source ~/.profile`.
 sudo apt update
 sudo apt install -y tmux git curl build-essential ca-certificates
 
-# Go (replace 1.25.1 with the current release if newer)
-curl -fsSL https://go.dev/dl/go1.25.1.linux-amd64.tar.gz -o /tmp/go.tgz
+# Go (replace 1.26.12 with the current release if newer)
+curl -fsSL https://go.dev/dl/go1.26.12.linux-amd64.tar.gz -o /tmp/go.tgz
 sudo rm -rf /usr/local/go
 sudo tar -C /usr/local -xzf /tmp/go.tgz
 echo 'export PATH="/usr/local/go/bin:$PATH"' >> ~/.profile

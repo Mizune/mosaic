@@ -10,13 +10,13 @@
 #   bash scripts/setup-wsl2.sh
 #
 # Environment overrides:
-#   GO_VERSION   — Go toolchain version to install (default: 1.25.1)
+#   GO_VERSION   — Go toolchain version to install (default: 1.26.12)
 #   GO_INSTALL_DIR — Where to extract Go (default: /usr/local)
 #   SKIP_BUILD   — Set to 1 to skip `make build` and `mosaic doctor`
 
 set -euo pipefail
 
-GO_VERSION="${GO_VERSION:-1.25.1}"
+GO_VERSION="${GO_VERSION:-1.26.12}"
 GO_INSTALL_DIR="${GO_INSTALL_DIR:-/usr/local}"
 REQUIRED_TMUX_MAJOR=3
 REQUIRED_TMUX_MINOR=2
