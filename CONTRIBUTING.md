@@ -12,7 +12,7 @@ conventions the codebase follows, and how to propose changes.
 
 ### Prerequisites
 
-- Go 1.25 or newer (pure Go; no CGO required)
+- Go 1.26 or newer (pure Go; no CGO required)
 - `tmux` 3.2+
 - `git` 2.20+
 - `make` (for convenience — every target has a direct `go` equivalent)
